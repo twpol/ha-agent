@@ -2,6 +2,11 @@
 
 Service for collecting device data for Home Assistant.
 
+## Policies
+
+- No AI/LLM use of any kind.
+- No bigotry of any kind.
+
 ## Usage
 
 ```
