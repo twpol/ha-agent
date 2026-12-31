@@ -87,7 +87,8 @@ namespace HA_Agent.Agents
             VerboseLog("Execute: Start");
 
             await PublishSensor("sensor", "Last Reboot", icon: "mdi:restart", deviceClass: "timestamp", entityCategory: "diagnostic", state: GetLastReboot().ToString("s") + "Z");
-            await PublishSensor("sensor", "Battery Level", icon: "mdi:battery-charging", deviceClass: "battery", stateClass: "measurement", unitOfMeasurement: "%", entityCategory: "diagnostic", state: GetBatteryLevel().ToString());
+            var battery = GetBattery();
+            await PublishSensor("sensor", "Battery Level", icon: battery.Charging ? "mdi:battery-charging" : "mdi:battery", deviceClass: "battery", stateClass: "measurement", unitOfMeasurement: "%", entityCategory: "diagnostic", state: battery.Level.ToString());
             foreach (var data in GetMemoryData())
             {
                 await PublishSensor("sensor", $"{data.Name} total", icon: "mdi:memory", stateClass: "measurement", unitOfMeasurement: "MiB", entityCategory: "diagnostic", state: data.TotalMiB.ToString("F1"));
@@ -288,16 +289,22 @@ namespace HA_Agent.Agents
             return DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
         }
 
-        static int GetBatteryLevel()
+        static (int Level, bool Charging) GetBattery()
         {
             if (OperatingSystem.IsWindows())
             {
                 var query = new ObjectQuery("SELECT * FROM Win32_Battery");
                 var searcher = new ManagementObjectSearcher(query);
                 var collection = searcher.Get().GetEnumerator();
-                if (collection.MoveNext()) return (ushort)collection.Current["EstimatedChargeRemaining"];
+                if (collection.MoveNext())
+                {
+                    var battery = collection.Current;
+                    // Win32_Battery codes 6-9 are the four charging states.
+                    var charging = battery["BatteryStatus"] is ushort status && status is >= 6 and <= 9;
+                    return ((ushort)battery["EstimatedChargeRemaining"], charging);
+                }
             }
-            return 100;
+            return (100, false);
         }
 
         static List<NameValueData> GetMemoryData()
